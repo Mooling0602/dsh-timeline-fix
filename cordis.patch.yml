@@ -1,0 +1,4 @@
+# dsh bundle patch: insert this dependency on top of the official Timeline plugin.
+- insert:
+    - id: timeline-fix
+      name: 'dsh-timeline-fix'

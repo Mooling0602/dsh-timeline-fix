@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Timeline Fix",
+    "description": "Keeps the official Timeline plugin but makes task-tree deletion non-blocking: the tree is removed at once and its notice waits as context for the next message or tool call instead of waking the model. Adds /timeline-fix list and /timeline-fix delete <tree-id>... for batch cleanup without a model turn. Requires the official Timeline plugin; disable this bundle to restore the original follow-up behavior. Todo behavior is unchanged.",
+    "detail": "docs/DETAIL.md"
+  }
+}

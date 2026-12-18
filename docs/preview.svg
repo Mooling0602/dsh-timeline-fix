@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <rect width="640" height="300" rx="14" fill="#EEF2FB" />
+  <rect x="30" y="30" width="298" height="240" rx="18" fill="#FFFFFF" stroke="#DCE5F7" stroke-width="2" />
+  <rect x="52" y="52" width="86" height="10" rx="5" fill="#3F54B6" />
+  <circle cx="292" cy="57" r="4" fill="#C8D4EF" />
+  <circle cx="278" cy="57" r="4" fill="#C8D4EF" />
+  <circle cx="264" cy="57" r="4" fill="#C8D4EF" />
+  <path d="M72 100V224" stroke="#C2CFEB" stroke-width="3" stroke-linecap="round" />
+  <g fill="url(#timeline-fix-accent)">
+    <circle cx="72" cy="100" r="7" />
+    <circle cx="72" cy="142" r="7" />
+    <circle cx="72" cy="184" r="7" />
+    <circle cx="72" cy="224" r="7" />
+  </g>
+  <rect x="92" y="92" width="150" height="12" rx="6" fill="#4257B2" />
+  <rect x="92" y="112" width="96" height="7" rx="3.5" fill="#B9C8EA" />
+  <rect x="92" y="134" width="122" height="12" rx="6" fill="#6E86DA" />
+  <rect x="92" y="154" width="74" height="7" rx="3.5" fill="#C9D5F0" />
+  <rect x="92" y="176" width="164" height="12" rx="6" fill="#8BA5EB" />
+  <rect x="92" y="196" width="112" height="7" rx="3.5" fill="#C9D5F0" />
+  <rect x="92" y="216" width="132" height="12" rx="6" fill="#C2D3F5" />
+  <rect x="92" y="236" width="86" height="7" rx="3.5" fill="#D8E1F5" />
+  <g transform="translate(250 78)">
+    <rect width="58" height="20" rx="10" fill="#E6F4FF" />
+    <circle cx="14" cy="10" r="4" fill="#4A65E8" />
+    <rect x="24" y="7" width="24" height="6" rx="3" fill="#B1CAF7" />
+  </g>
+  <path d="M348 150H376" stroke="#6D84D8" stroke-width="4" stroke-linecap="round" />
+  <path d="M366 138L380 150L366 162" stroke="#6D84D8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="398" y="58" width="212" height="184" rx="18" fill="#FFFFFF" stroke="#DCE5F7" stroke-width="2" />
+  <rect x="418" y="80" width="82" height="10" rx="5" fill="#3F54B6" />
+  <circle cx="582" cy="86" r="14" fill="#EAF1FF" />
+  <path d="M582 77V86L588 90" stroke="#4A65E8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+  <g>
+    <rect x="418" y="112" width="172" height="36" rx="10" fill="#F2F6FE" />
+    <circle cx="436" cy="130" r="8" fill="#7A9BE8" />
+    <rect x="452" y="123" width="108" height="8" rx="4" fill="#B6C6E8" />
+    <rect x="452" y="136" width="68" height="6" rx="3" fill="#D5DFF3" />
+  </g>
+  <g>
+    <rect x="418" y="156" width="172" height="36" rx="10" fill="#F2F6FE" />
+    <circle cx="436" cy="174" r="8" fill="#A5BCEF" />
+    <rect x="452" y="167" width="88" height="8" rx="4" fill="#B6C6E8" />
+    <rect x="452" y="180" width="112" height="6" rx="3" fill="#D5DFF3" />
+  </g>
+  <g>
+    <rect x="418" y="200" width="172" height="28" rx="10" fill="#E8F1FF" stroke="#A8C5F4" stroke-width="2" />
+    <rect x="432" y="209" width="6" height="10" rx="3" fill="#3E55C4" />
+    <rect x="443" y="209" width="6" height="10" rx="3" fill="#3E55C4" />
+    <rect x="460" y="210" width="94" height="8" rx="4" fill="#B9D2F6" />
+  </g>
+  <rect x="418" y="254" width="172" height="24" rx="12" fill="#FFFFFF" stroke="#DCE5F7" stroke-width="2" />
+  <circle cx="436" cy="266" r="7" fill="url(#timeline-fix-accent)" />
+  <rect x="452" y="262" width="86" height="8" rx="4" fill="#C9D5F0" />
+  <path d="M506 222V248" stroke="#B8C8EA" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 6" />
+  <defs>
+    <linearGradient id="timeline-fix-accent" x1="65" y1="93" x2="291" y2="231" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67C7FE" />
+      <stop offset="1" stop-color="#4A65E8" />
+    </linearGradient>
+  </defs>
+</svg>
