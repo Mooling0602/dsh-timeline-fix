@@ -1,5 +1,6 @@
 import { installCommand } from './command.js'
 import { installQuietRemoval } from './removal.js'
+import { installTreeManagerRpc } from './rpc.js'
 import type { HostContext } from './types.js'
 
 /** Plugin name displayed by the loader and diagnostics. */
@@ -16,4 +17,5 @@ export const inject = ['timeline', 'agents', 'sessions']
 export function apply(ctx: HostContext): void {
   ctx.effect(() => installQuietRemoval(ctx), 'timeline-fix: quiet tree removal')
   installCommand(ctx, ctx.timeline)
+  installTreeManagerRpc(ctx, ctx.timeline)
 }

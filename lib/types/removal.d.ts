@@ -1,4 +1,4 @@
-import type { AgentLike, BatchRemovalResult, HostContext, RemoveRequest, RemoveResult, TimelineStorageLike, TimelineTreeRef, UserNotice } from './types.js';
+import type { AgentLike, BatchRemovalResult, ContextNotice, HostContext, RemoveRequest, RemoveResult, TimelineStorageLike, TimelineTreeRef } from './types.js';
 /**
  * Recognize a structurally valid official remove edit. Malformed edits are left to the
  * official handler so its validation and errors stay authoritative.
@@ -7,19 +7,27 @@ import type { AgentLike, BatchRemovalResult, HostContext, RemoveRequest, RemoveR
  */
 export declare function parseRemoveRequest(input: unknown): RemoveRequest | undefined;
 /**
- * Build the same notice the official Timeline would send as a follow-up, as a user-role
- * context message. Its identity is fresh and stable once queued in the session inbox.
+ * Build the same notice the official Timeline would send as a follow-up, as a sourced context
+ * message. The plugin-owned source kind makes Chat present it as Context injection instead of a
+ * human user message. Its identity is fresh and stable once queued in the session inbox.
  * @param tree - tree that was removed.
- * @returns plain user message for context injection.
+ * @returns sourced user-role message for context injection.
  */
-export declare function removalNotice(tree: TimelineTreeRef): UserNotice;
+export declare function removalNotice(tree: TimelineTreeRef): ContextNotice;
 /**
  * Build one non-waking notice for a command-driven batch. A single removed tree keeps the
  * exact official sentence; several trees share one message to avoid repeating context.
  * @param trees - trees removed by one maintenance operation.
- * @returns user message for context injection.
+ * @returns sourced user-role message for context injection.
  */
-export declare function batchRemovalNotice(trees: readonly TimelineTreeRef[]): UserNotice;
+export declare function batchRemovalNotice(trees: readonly TimelineTreeRef[]): ContextNotice;
+/**
+ * Resolve a live agent, or restore a cold session through the optional session controller.
+ * @param ctx - plugin host context.
+ * @param sessionId - session that owns the trees.
+ * @returns the live agent, when the session can be edited.
+ */
+export declare function resolveAgent(ctx: HostContext, sessionId: string): Promise<AgentLike | undefined>;
 /**
  * Remove one tree exactly like the official edit, except its notice is queued as
  * non-waking context (`agent.inject`) instead of a follow-up that wakes the model.
@@ -30,15 +38,18 @@ export declare function batchRemovalNotice(trees: readonly TimelineTreeRef[]): U
  */
 export declare function removeTreeSilently(ctx: HostContext, storage: TimelineStorageLike, request: RemoveRequest): Promise<RemoveResult>;
 /**
- * Remove several trees in one maintenance window and queue a single context notice.
- * Used by the `/timeline-fix` command; every tree still gets its own official removal record.
+ * Remove several trees and queue one combined context notice. When the agent is busy, the
+ * maintenance lock cannot be acquired, so old trees are removed through the official append
+ * queue while the active tree is retained and reported. When idle, every known selected tree
+ * is removed inside maintenance exactly as before.
  * @param ctx - plugin host context.
  * @param storage - official timeline storage instance.
  * @param agent - invoking session's agent.
  * @param treeIds - tree IDs to remove, in request order.
- * @returns removed and unknown IDs plus notice state.
+ * @param signal - optional cancellation signal for a browser request.
+ * @returns removed, retained-active, and unknown IDs plus notice and busy state.
  */
-export declare function removeTreesSilently(ctx: HostContext, storage: TimelineStorageLike, agent: AgentLike, treeIds: readonly string[]): Promise<BatchRemovalResult>;
+export declare function removeTreesSilently(ctx: HostContext, storage: TimelineStorageLike, agent: AgentLike, treeIds: readonly string[], signal?: AbortSignal): Promise<BatchRemovalResult>;
 /**
  * Wrap the official storage's `edit` method in place. Only valid `remove` edits take the
  * quiet path; every other edit and invalid payload delegates to the original method.

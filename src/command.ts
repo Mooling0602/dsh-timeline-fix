@@ -1,9 +1,10 @@
 import { removeTreesSilently } from './removal.js'
-import type { CommandInvocationLike, CommandResultLike, CommandScope, HostContext, TimelineStorageLike } from './types.js'
+import type { CommandInvocationLike, CommandResultLike, HostContext, HostInjectionScope, TimelineStorageLike } from './types.js'
 
 const USAGE = [
   'Usage: /timeline-fix list | delete <tree-id> [<tree-id> ...]',
   'Deletes Timeline task trees without waking the model; a context notice waits for the next message or tool call.',
+  'While the agent is busy, old trees are deleted and the active tree is kept.',
 ].join('\n')
 
 function parseIds(rawInput: string): { verb: string; ids: string[] } {
@@ -34,7 +35,7 @@ async function runCommand(
   if (new Set(ids).size !== ids.length)
     return { kind: 'error', text: 'List each tree ID only once.' }
   try {
-    const result = await removeTreesSilently(ctx, storage, agent, ids)
+    const result = await removeTreesSilently(ctx, storage, agent, ids, invocation.signal)
     const lines: string[] = []
     if (result.removed.length === 0) {
       lines.push('No task trees were removed.')
@@ -44,6 +45,10 @@ async function runCommand(
       if (result.draft) lines.push('This conversation has not started yet, so no model notice was queued.')
       else if (result.notified) lines.push('Context queued for the next message or tool call.')
       else lines.push('The trees were removed, but the context notice could not be queued. Check the conversation before deleting again.')
+    }
+    if (result.keptActive.length > 0) {
+      lines.push('Kept the active task tree while the agent is busy:')
+      for (const tree of result.keptActive) lines.push(`- ${JSON.stringify(tree.title)} — ${tree.id}`)
     }
     if (result.unknown.length > 0) lines.push(`Unknown tree IDs left untouched: ${result.unknown.join(', ')}`)
     return { kind: 'success', text: lines.join('\n') }
@@ -62,7 +67,7 @@ async function runCommand(
  * @param storage - official timeline storage instance.
  */
 export function installCommand(ctx: HostContext, storage: TimelineStorageLike): void {
-  ctx.inject(['commands'], (scope: CommandScope) => {
+  ctx.inject(['commands'], (scope: HostInjectionScope) => {
     scope.effect(
       () =>
         scope.commands.register({

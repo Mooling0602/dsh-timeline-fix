@@ -9,6 +9,7 @@ export interface TimelineStateLike {
     hasTurn: boolean;
     view: {
         trees: TimelineTreeRef[];
+        activeTreeId: string | null;
     };
 }
 /** A remove edit as accepted by the official Timeline RPC. */
@@ -25,12 +26,17 @@ export interface RemoveResult {
     notified: boolean;
     draft: boolean;
 }
-/** A plain user-role message, structurally identical to `createUserMessage` output. */
-export interface UserNotice {
+/** Plugin-owned source kind shown after Context injection in Chat. */
+export type NoticeSourceKind = 'dsh-timeline-fix';
+/**
+ * A model user-role context message attributed to this plugin. The custom source kind keeps it
+ * out of human user-message rendering while preserving the official injection and inbox contract.
+ */
+export interface ContextNotice {
     id: string;
     role: 'user';
     source: {
-        kind: 'user';
+        kind: NoticeSourceKind;
     };
     content: {
         type: 'text';
@@ -50,13 +56,14 @@ export interface RemovalRecord {
 /** The official `ctx.timeline` service surface that this plugin uses. */
 export interface TimelineStorageLike {
     edit(input: unknown): Promise<unknown>;
-    append(session: SessionLike, type: 'plugin:timeline/remove', data: RemovalRecord): Promise<void>;
+    append(session: SessionLike, type: 'plugin:timeline/remove', data: RemovalRecord | ((state: TimelineStateLike) => RemovalRecord | undefined)): Promise<void>;
     stateOf(session: SessionLike): TimelineStateLike;
 }
 /** The Agent surface used to serialize removal and queue context. */
 export interface AgentLike {
     readonly session: SessionLike;
-    inject(message: UserNotice): void;
+    readonly status?: 'idle' | 'running';
+    inject(message: ContextNotice): void;
     runMaintenance<T>(task: (signal: AbortSignal) => Promise<T>): Promise<T>;
 }
 /** One tree included in a batch removal result. */
@@ -67,9 +74,16 @@ export interface RemovedTree {
 /** Outcome of a command-driven batch removal. */
 export interface BatchRemovalResult {
     removed: RemovedTree[];
+    keptActive: RemovedTree[];
     unknown: string[];
     notified: boolean;
     draft: boolean;
+    busy: boolean;
+}
+/** A validated request from the task-tree manager to remove trees from one session. */
+export interface BatchRemoveRequest {
+    sessionId: string;
+    treeIds: string[];
 }
 /** The subset of a slash-command invocation used by the fix. */
 export interface CommandInvocationLike {
@@ -97,6 +111,35 @@ export interface CommandRegistryLike {
 export interface CommandScope extends HostContext {
     commands: CommandRegistryLike;
 }
+/** Result envelope returned by a generic Connection RPC handler. */
+export type ConnectionRpcResult = {
+    ok: true;
+    value: unknown;
+} | {
+    ok: false;
+    error: {
+        code: string;
+        message: string;
+        details: Record<string, unknown>;
+    };
+};
+/** Handler signature of a generic Connection RPC channel. */
+export type ConnectionRpcHandler = (method: string, payload: unknown, signal: AbortSignal, peer: {
+    principal: {
+        kind: string;
+    };
+}) => Promise<ConnectionRpcResult>;
+/** The part of the Host connection service needed to register the manager endpoint. */
+export interface ConnectionHandleLike {
+    rpc: {
+        handle(channel: string, handler: ConnectionRpcHandler): (() => void | Promise<void>) | void;
+    };
+}
+/** A nested injection scope that may provide commands and Host connection RPC. */
+export interface HostInjectionScope extends HostContext {
+    commands: CommandRegistryLike;
+    connection: ConnectionHandleLike;
+}
 /** Logger surface used when a saved removal cannot queue its notice. */
 export interface LoggerLike {
     warn(message: string, error?: unknown): void;
@@ -123,5 +166,5 @@ export interface HostContext {
     get(name: string): unknown;
     logger?: LoggerLike;
     effect(callback: () => (() => void) | void, label?: string): void;
-    inject(dependencies: string[], callback: (scope: CommandScope) => void): void;
+    inject(dependencies: string[], callback: (scope: HostInjectionScope) => void): void;
 }
