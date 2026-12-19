@@ -1,21 +1,37 @@
 name: CI
 
+# Pushes whose head commit is a no-build type skip the whole job graph.
+# Pull requests and manual dispatch always run.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
 jobs:
+  # Skip commits that cannot affect shipped code or the compatibility matrix.
+  # docs and chore accept optional scopes and breaking markers. Only ci with
+  # the no-build scope opts out; plain ci and ci(build) still run. Downstream
+  # jobs depend on test, so skipping it starts no runner for verify or build.
+  # Reserve chore for changes that cannot affect plugin behavior, build output
+  # or compatibility; use fix by default for maintenance that can.
   test:
     runs-on: ubuntu-latest
+    if: >-
+      ${{ github.event_name != 'push' ||
+      !(
+        startsWith(github.event.head_commit.message, 'docs:') ||
+        startsWith(github.event.head_commit.message, 'docs!:') ||
+        startsWith(github.event.head_commit.message, 'docs(') ||
+        startsWith(github.event.head_commit.message, 'chore:') ||
+        startsWith(github.event.head_commit.message, 'chore!:') ||
+        startsWith(github.event.head_commit.message, 'chore(') ||
+        startsWith(github.event.head_commit.message, 'ci(no-build):') ||
+        startsWith(github.event.head_commit.message, 'ci(no-build)!:')
+      ) }}
     outputs:
       dsh-versions: ${{ steps.dsh-versions.outputs.versions }}
     steps:
