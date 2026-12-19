@@ -43,7 +43,7 @@
   },
   "engines": {
     "node": ">=22.18",
-    "dsh": "^0.3.0-rc.3"
+    "dsh": "^0.3.0-rc.1"
   },
   "scripts": {
     "build:host": "tsc -p tsconfig.json",
