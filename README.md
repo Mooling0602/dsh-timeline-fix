@@ -25,7 +25,19 @@ Timeline Fix is a Host-only companion to the official Timeline plugin (`@deepsee
 
 ## Use this package
 
-Keep the official **Timeline** plugin enabled and add this local bundle from **Plugins → Add plugin** (or the equivalent `plugin_manager` installation). There is no configuration to edit. The fix applies to the existing **Task tree actions → Delete tree** menu and to the draft-session delete in the progress dock, because both use the same official `edit` RPC path.
+### Install from GitHub
+
+This package is not published to npm or GitHub Releases yet, so install it straight from the repository:
+
+```sh
+dsh plugin --profile desktop add github:Mooling0602/dsh-timeline-fix
+```
+
+Replace `desktop` with the profile you use. The repository commits the compiled JavaScript in `lib/`, so installing from GitHub runs no build step and needs no pnpm build-script approval.
+
+In the graphical plugin installer, enter `github:Mooling0602/dsh-timeline-fix` in **Plugins → Add plugin** and confirm. A local checkout can also be added as `link:<absolute path>` from the same page or with `plugin_manager`.
+
+Keep the official **Timeline** plugin enabled. There is no configuration to edit. The fix applies to the existing **Task tree actions → Delete tree** menu and to the draft-session delete in the progress dock, because both use the same official `edit` RPC path.
 
 Deleting a tree from the official UI returns immediately with the official response shape. No model turn starts. If the agent is still working on a turn, the official UI keeps the delete action disabled; removing through the RPC while busy is rejected by the same maintenance lock. Before the first turn the tree is removed without a queued notice, just like the official draft path.
 
