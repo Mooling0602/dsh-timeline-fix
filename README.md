@@ -7,6 +7,8 @@ kind: "package-bundle"
 
 English | [中文](README.zh.md)
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
 ## Summary
 
 Timeline Fix is a Host-only companion to the official Timeline plugin (`@deepseek-ai/dsh-timeline`). It does not replace the official plugin, its tools, its storage, or its UI. It changes one behavior: deleting a task tree no longer calls `agent.followup` to wake the model as a fresh request. The official removal record is still appended, and the official notice is queued with `agent.inject` so it stays in the durable session inbox until the next message or tool call admits it.

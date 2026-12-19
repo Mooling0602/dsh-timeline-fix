@@ -7,6 +7,8 @@ kind: "package-bundle"
 
 [English](README.md) | 中文
 
+[![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
+
 ## 概述
 
 时间线修复是官方时间线插件（`@deepseek-ai/dsh-timeline`）的纯 Host 配套扩展。它不替代官方插件、工具、存储或界面，只修改一个行为：删除任务树时不再调用 `agent.followup` 把通知作为新请求立刻唤醒模型。官方删除记录仍会照常写入，官方通知改用 `agent.inject` 排队，留在可持久化的会话收件箱中，等下一条消息或下一次工具调用时随上下文交给模型。
