@@ -1,0 +1,110 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      dsh-versions: ${{ steps.dsh-versions.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      - name: Discover compatible DSH versions
+        id: dsh-versions
+        run: |
+          versions="$(node .github/scripts/discover-dsh-versions.ts)"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "DSH versions: $versions"
+
+  verify:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        dsh-version: ${{ fromJSON(needs.test.outputs.dsh-versions) }}
+    name: Verify DSH ${{ matrix.dsh-version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.9.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - name: Install and build the plugin
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Install DSH runtime
+        env:
+          DSH_RUNTIME: ${{ runner.temp }}/dsh-runtime
+          DSH_VERSION: ${{ matrix.dsh-version }}
+        run: |
+          mkdir -p "$DSH_RUNTIME"
+          printf '{"private":true}\n' > "$DSH_RUNTIME/package.json"
+          pnpm --dir "$DSH_RUNTIME" add --ignore-scripts "@deepseek-ai/dsh@$DSH_VERSION"
+      - name: Initialize isolated smoke profile
+        env:
+          DSH_HOME: ${{ runner.temp }}/dsh-home
+          DSH_PROFILE_BOOT: ${{ runner.temp }}/dsh-runtime/node_modules/@deepseek-ai/dsh/lib/profile-boot.js
+        run: node .github/scripts/dsh-link-smoke.ts prepare "$DSH_PROFILE_BOOT"
+      - name: Enable official Timeline in the smoke profile
+        env:
+          DSH_HOME: ${{ runner.temp }}/dsh-home
+          DSH_RUNTIME: ${{ runner.temp }}/dsh-runtime
+          DSH_VERSION: ${{ matrix.dsh-version }}
+        run: pnpm --dir "$DSH_RUNTIME" exec dsh plugin --profile ci-smoke add --ignore-scripts "@deepseek-ai/dsh-timeline@$DSH_VERSION"
+      - name: Install the local linked plugin
+        env:
+          DSH_HOME: ${{ runner.temp }}/dsh-home
+          DSH_RUNTIME: ${{ runner.temp }}/dsh-runtime
+        run: pnpm --dir "$DSH_RUNTIME" exec dsh plugin --profile ci-smoke add --ignore-scripts "link:${GITHUB_WORKSPACE}"
+      - name: Boot DSH and verify plugin activation
+        env:
+          DSH_HOME: ${{ runner.temp }}/dsh-home
+          DSH_PROFILE_BOOT: ${{ runner.temp }}/dsh-runtime/node_modules/@deepseek-ai/dsh/lib/profile-boot.js
+        run: node .github/scripts/dsh-link-smoke.ts verify "$DSH_PROFILE_BOOT" "$GITHUB_WORKSPACE"
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.22.3
+          cache: npm
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Pack
+        run: npm pack
+      - name: Upload plugin package
+        uses: actions/upload-artifact@v7
+        with:
+          name: dsh-timeline-fix
+          path: dsh-timeline-fix-*.tgz
+          if-no-files-found: error

@@ -8,13 +8,21 @@ Development conventions for this repository.
 - JavaScript is a build target, never a source language here. The only JavaScript files in this repository are generated outputs under `lib/`; do not author, edit, or add `.js`, `.mjs`, or `.cjs` files anywhere else, including the repository root, `src/`, `tests/`, and `scripts/`. Never patch generated output to fix behavior, and never treat generated JavaScript as the source for another module.
 - Every new runtime module starts as a `.ts` file under `src/` (browser modules under `src/client/`), is wired into the build, and reaches `lib/` only through `npm run build`. `lib/` is entirely generated: any change there must come from a matching TypeScript source change and a rebuild.
 - The browser entry is `src/client/index.ts`. The build script `scripts/build-client.ts` emits `lib/client.js` with its source map and the DSH module-loader wrapper; keep the `./client` export pointed at `./lib/client.js`. This is also why a hand-written `client.js` must never exist at the repository root: it is an artifact location, not a source location.
-- Tooling is TypeScript too: build scripts live in `scripts/*.ts` and tests in `tests/*.ts`, both run with Node's built-in type stripping. Keep them limited to building and testing; never put plugin runtime implementation outside `src/`.
+- Tooling is TypeScript too: build scripts live in `scripts/*.ts`, CI tools live in `.github/scripts/*.ts`, and tests live in `tests/*.ts`; all run with Node's built-in type stripping. Keep them limited to building, CI verification, and testing; never put plugin runtime implementation outside `src/`.
 
 ## Commands
 
-- `npm run typecheck`: type-check host, browser, test, and build-script sources in strict mode.
+- `npm run typecheck`: type-check host, browser, test, build-script, and CI-script sources in strict mode.
 - `npm run build`: emit host files with `tsc` and bundle the browser entry with esbuild.
 - `npm test`: type-check, build, then run the TypeScript test suite against `lib/` with Node's built-in type stripping. Add or update tests with every behavior change.
+
+## Compatibility CI
+
+- `.github/workflows/ci.yml` runs on pushes to `main`, pull requests, and manual dispatch. The `test` job runs the repository checks and emits a DSH version matrix; `verify` boots each matching published DSH release and then packs the plugin in `build`.
+- Keep `engines.dsh` as the compatibility contract. `.github/scripts/discover-dsh-versions.ts` derives the matrix from it using `semver` with `includePrerelease: true`, matching DSH's admission behavior, and fails instead of truncating above the GitHub Actions limit of 256 jobs.
+- The default `web` profile does not enable official Timeline. Each `verify` job must install the official `@deepseek-ai/dsh-timeline` at the matrix version, link this repository into the same isolated profile, and require the linked Host plugin to reach the active Cordis fiber state alongside the Timeline service.
+- Use GitHub Actions whose runtime is Node 24: `actions/checkout@v7`, `actions/setup-node@v7`, `actions/upload-artifact@v7`, and `pnpm/action-setup@v6`. Do not downgrade any of them to a Node 20 release. GitHub-hosted jobs use Node 24.22.3 to match DSH's own engine floor, even though this plugin's `engines.node` remains `>=22.18`.
+- Keep the CI script tests in `tests/discover-dsh-versions.test.ts` and `tests/dsh-link-smoke.test.ts` passing with `npm test`.
 
 ## Plugin constraints
 

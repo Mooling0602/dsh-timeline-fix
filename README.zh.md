@@ -80,6 +80,7 @@ Host 入口注入 `timeline`、`agents`、`sessions`，只对结构合法的 `re
 ## 已知限制与待办工作
 
 - 管理页只覆盖当前会话的任务树，不是跨会话的树浏览器。智能体忙碌时会刻意保留当前任务树。
+- 兼容性 CI 会启动 `engines.dsh` 接受的每个已发布 DSH 版本；该冒烟测试检查插件激活，不覆盖每次时间线交互。
 - 它依赖 DSH `0.3.0-rc.3` 官方时间线服务的 `edit`、`append`、`stateOf` 接口与记录格式。升级官方时间线插件后请重新核对包装层。
 - Todo 还没有集成为任务树子项。官方 Todo 条目没有稳定 ID，也没有任务引用，并且会在下一轮开始时从客户端投影中清空；要建立可信的任务关联，需要上游契约或更大的配套界面。本包不改变 Todo 行为；如需与时间线一起使用 `todo_write`，仍按官方设置开启时间线的“替换 Todo 工具”。
 - 官方默认 30 棵任务树的上限保持不变。可以先通过管理页、命令或官方删除入口释放名额。
@@ -92,4 +93,6 @@ npm install
 npm test
 ```
 
-`npm test` 会先检查宿主、浏览器、测试与构建脚本源码的类型，再把 `src/` 中的宿主 TypeScript 源码构建到 `lib/`，并用 esbuild 把浏览器入口 `src/client/index.ts` 打包为 `lib/client.js`。Node 测试套件 `tests/*.test.ts` 与 esbuild 构建驱动 `scripts/build-client.ts` 都使用 TypeScript 编写，并由 Node 内置的类型剥离直接运行。测试套件用伪造的时间线存储与智能体对象测试构建后的宿主插件，并用模拟模块加载器运行 `lib/client.js`，检查 tab 注册、RPC 调用和进度条入口清理。需要只检查全部 TypeScript 源码的类型而不输出文件时，使用 `npm run typecheck`。包使用 ESM，支持 Node 22.18 或更新版本。
+`npm test` 会先检查宿主、浏览器、测试、构建脚本与 CI 脚本源码的类型，再把 `src/` 中的宿主 TypeScript 源码构建到 `lib/`，并用 esbuild 把浏览器入口 `src/client/index.ts` 打包为 `lib/client.js`。Node 测试套件 `tests/*.test.ts`、esbuild 构建驱动 `scripts/build-client.ts` 与 CI 工具 `.github/scripts/*.ts` 都使用 TypeScript 编写，并由 Node 内置的类型剥离直接运行。测试套件用伪造的时间线存储与智能体对象测试构建后的宿主插件，并用模拟模块加载器运行 `lib/client.js`，检查 tab 注册、RPC 调用和进度条入口清理。需要只检查全部 TypeScript 源码的类型而不输出文件时，使用 `npm run typecheck`。包使用 ESM，支持 Node 22.18 或更新版本。
+
+GitHub Actions 会在推送到 `main`、拉取请求和手动触发时运行同样的检查。`test` 任务成功后，`.github/scripts/discover-dsh-versions.ts` 会读取 `engines.dsh` 和 npm 注册表，按 DSH 的匹配规则列出所有兼容版本（包括预发布版本），组成测试矩阵。每个 `verify` 任务都会在隔离配置中安装对应版本的官方 DSH 运行时与官方 Timeline 插件、链接本仓库、以非交互方式启动 Web 配置，并要求 Host 插件进入激活状态。最后的 `build` 任务会打包插件，并将压缩包作为工作流产物上传。
