@@ -70,7 +70,7 @@ There are no new session event types, no external storage, and no new model tool
 
 ## Further Exploration
 
-- [Official Timeline README](https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/experimental/timeline)
+- [Official Timeline README](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/timeline/README.md)
 - The official `agent.inject` contract: queued context does not wake an idle agent, is claimed at the next step boundary, and is persisted as `agent/inbox/spliced`.
 
 ## Model Experience

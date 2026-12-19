@@ -70,7 +70,7 @@ Host 入口注入 `timeline`、`agents`、`sessions`，只对结构合法的 `re
 
 ## 进一步了解
 
-- [官方时间线插件 README](https://github.com/deepseek-ai/deepseek-harness/tree/main/packages/experimental/timeline)
+- [官方时间线插件 README](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/experimental/timeline/README.md)
 - 官方 `agent.inject` 约定：排队上下文不会唤醒空闲智能体，会在下一个步骤边界被领取，并以 `agent/inbox/spliced` 持久化。
 
 ## 模型体验
