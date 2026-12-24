@@ -72,7 +72,7 @@ interface TabType {
 
 interface ClientContext {
   locale: {
-    register(namespace: string, value: Dictionaries): () => void
+    register(namespace: string, locale: keyof Dictionaries, value: Record<string, string>): () => void
     bind(namespace: string): Translate
   }
   effect(callback: () => unknown): void
@@ -126,7 +126,7 @@ function createClient(options: ClientOptions = {}) {
     if (name === 'react') return React
     throw new Error(`Unexpected client require: ${name}`)
   })
-  const dictionaries = new Map<string, Dictionaries>()
+  const dictionaries = new Map<string, Partial<Dictionaries>>()
   const disposed: Array<() => void> = []
   const tabTypes: TabType[] = []
   const registrations: RegistrationEntry[] = []
@@ -138,9 +138,19 @@ function createClient(options: ClientOptions = {}) {
 
   const ctx: ClientContext = {
     locale: {
-      register(namespace, value) {
-        dictionaries.set(namespace, value)
-        return () => { dictionaries.delete(namespace) }
+      register(namespace, locale, value) {
+        const previous = dictionaries.get(namespace) ?? {}
+        assert.equal(previous[locale], undefined, 'a locale dictionary is registered only once')
+        dictionaries.set(namespace, { ...previous, [locale]: value })
+        let active = true
+        return () => {
+          if (!active) return
+          active = false
+          const current = dictionaries.get(namespace)
+          if (current?.[locale] !== value) return
+          delete current[locale]
+          if (Object.keys(current).length === 0) dictionaries.delete(namespace)
+        }
       },
       bind(namespace) {
         return (key: string, params?: Record<string, string | number>) =>
@@ -233,8 +243,8 @@ test('client registers the task-tree tab type, guide card, and pane body', () =>
   const registered = h.dictionaries.get(LOCALE_NAMESPACE)
   assert.ok(registered)
   assert.deepEqual(JSON.parse(JSON.stringify(registered)), dictionaries)
-  assert.equal(h.dictionaries.get(LOCALE_NAMESPACE)?.zh['manager.title'], '任务树管理')
-  assert.equal(h.dictionaries.get(LOCALE_NAMESPACE)?.en['manager.title'], 'Task tree manager')
+  assert.equal(h.dictionaries.get(LOCALE_NAMESPACE)?.zh?.['manager.title'], '任务树管理')
+  assert.equal(h.dictionaries.get(LOCALE_NAMESPACE)?.en?.['manager.title'], 'Task tree manager')
 
   assert.equal(h.tabTypes.length, 1)
   const tab = h.tabTypes[0]

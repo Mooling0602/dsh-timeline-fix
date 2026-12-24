@@ -80,7 +80,7 @@ interface SlotRegistrationOptions {
 interface PluginContext {
   effect(callback: () => Disposer | void, label?: string): void
   locale: {
-    register(namespace: typeof LOCALE_NAMESPACE, messages: typeof dictionaries): Disposer
+    register(namespace: typeof LOCALE_NAMESPACE, locale: keyof typeof dictionaries, messages: Record<string, string>): Disposer
     bind(namespace: typeof LOCALE_NAMESPACE): Translate
   }
   slots: {
@@ -415,10 +415,20 @@ function TaskTreeManager({ sessionId, useProjection, useSession, removeTrees, t 
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'connection']
 
 export function apply(ctx: PluginContext): void {
-  ctx.effect(
-    () => ctx.locale.register(LOCALE_NAMESPACE, dictionaries),
-    'timeline-fix: labels',
-  )
+  ctx.effect(() => {
+    const disposers: Disposer[] = []
+    try {
+      for (const locale of Object.keys(dictionaries) as Array<keyof typeof dictionaries>) {
+        disposers.push(ctx.locale.register(LOCALE_NAMESPACE, locale, dictionaries[locale]))
+      }
+    } catch (error) {
+      for (const dispose of disposers.reverse()) dispose()
+      throw error
+    }
+    return () => {
+      for (const dispose of disposers.reverse()) dispose()
+    }
+  }, 'timeline-fix: labels')
   const fixT = ctx.locale.bind(LOCALE_NAMESPACE)
   const connection = ctx.get('connection')
 

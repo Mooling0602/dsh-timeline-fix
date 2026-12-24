@@ -80,8 +80,8 @@ Before this fix, deleting a tree while the agent was idle opened a new follow-up
 ## Known Limitations and Deferred Work
 
 - The manager covers only task trees in the current session; it is not a cross-session tree browser. When the agent is busy, the active tree is intentionally kept.
-- Compatibility CI boots every published DSH version admitted by `engines.dsh`; this smoke test checks plugin activation, not every Timeline interaction.
-- It depends on the official Timeline service surface (`edit`, `append`, `stateOf`) and record shape from DSH `0.3.0-rc.1` onward. Recheck the wrapper after upgrading the official Timeline plugin.
+- Compatibility CI boots every published DSH version admitted by `engines.dsh`; the linked-host checks cover activation and core removal flows in an isolated profile.
+- It depends on the official Timeline service surface (`edit`, `append`, `stateOf`) and record shape. The declared range covers DSH 0.3 from `0.3.0-rc.1` and 0.4 from `0.4.0-alpha.1`. Recheck the wrapper after upgrading the official Timeline plugin.
 - Todo is not integrated as a task-tree child yet. Official Todo items have no stable ID or task reference and are cleared from the client projection at the next turn start, so a trustworthy task link needs an upstream contract or a larger companion UI. This bundle leaves Todo behavior to the official plugins; enable Timeline's **Replace Todo tools** setting as before to allow `todo_write` alongside Timeline.
 - The official 30-tree default limit is unchanged. Use the manager, the command, or the official delete action to free slots first.
 - Pending notices are discarded if the session's inbox is cancelled before the next message, following the official inbox semantics.
