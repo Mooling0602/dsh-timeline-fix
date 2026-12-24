@@ -4,11 +4,23 @@ export interface TimelineTreeRef {
     id: string;
     title: string;
 }
+/** Task states stored by the official Timeline plugin. */
+export type TimelineTaskStatus = 'pending' | 'active' | 'paused' | 'blocked' | 'done' | 'retired';
+/** The task fields needed to derive whether a tree is complete. */
+export interface TimelineTaskLike {
+    id: string;
+    parent: string | null;
+    status: TimelineTaskStatus;
+}
+/** One task tree with the raw tasks used by Timeline's derived progress. */
+export interface TimelineTaskTree extends TimelineTreeRef {
+    tasks: readonly TimelineTaskLike[];
+}
 /** Timeline's private state fields used by removal. */
 export interface TimelineStateLike {
     hasTurn: boolean;
     view: {
-        trees: TimelineTreeRef[];
+        trees: TimelineTaskTree[];
         activeTreeId: string | null;
     };
 }
@@ -70,6 +82,18 @@ export interface AgentLike {
 export interface RemovedTree {
     id: string;
     title: string;
+}
+/** Why autonomous cleanup kept a tree. */
+export type CleanupProtectionReason = 'current' | 'incomplete';
+/** A tree that autonomous cleanup refused to remove. */
+export interface ProtectedTree extends RemovedTree {
+    reason: CleanupProtectionReason;
+}
+/** Outcome of removing only completed historical trees for the agent. */
+export interface CompletedTreeCleanupResult {
+    removed: RemovedTree[];
+    protected: ProtectedTree[];
+    unknown: string[];
 }
 /** Outcome of a command-driven batch removal. */
 export interface BatchRemovalResult {
@@ -153,9 +177,38 @@ export interface ResolvedAgentLike {
 export interface SessionControllerLike {
     resolveAgent(sessionId: string): Promise<ResolvedAgentLike | undefined>;
 }
+/** Text block returned by the autonomous cleanup tool. */
+export interface ToolTextBlock {
+    type: 'text';
+    text: string;
+}
+/** Canonical output contract of a Host model tool. */
+export interface ToolOutputDefinitionLike {
+    schema: Readonly<Record<string, unknown>>;
+    render(args: unknown, value: unknown): ToolTextBlock[];
+}
+/** The part of a tool execution context used by the cleanup tool. */
+export interface ToolRunContextLike {
+    readonly agent?: AgentLike;
+    readonly signal?: AbortSignal;
+}
+/** Structural subset of a DSH Host tool definition. */
+export interface ToolDefinitionLike {
+    name: string;
+    description: string;
+    host?: 'independent';
+    parameters: Readonly<Record<string, unknown>>;
+    output: ToolOutputDefinitionLike;
+    execute(args: unknown, exec: ToolRunContextLike): Promise<unknown>;
+}
+/** Registration surface of the Host tool registry. */
+export interface ToolRegistryLike {
+    register(tool: ToolDefinitionLike): () => void;
+}
 /** Host context fields this plugin touches. */
 export interface HostContext {
     timeline: TimelineStorageLike;
+    tools: ToolRegistryLike;
     agents: {
         get(sessionId: string): AgentLike | undefined;
     };

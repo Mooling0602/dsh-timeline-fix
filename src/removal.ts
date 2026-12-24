@@ -1,13 +1,19 @@
 import { randomUUID } from 'node:crypto'
+import { cleanupProtectionReason } from './completion.js'
 import type {
   AgentLike,
   BatchRemovalResult,
+  CleanupProtectionReason,
+  CompletedTreeCleanupResult,
   ContextNotice,
   HostContext,
+  ProtectedTree,
   RemoveRequest,
   RemoveResult,
   ResolvedAgentLike,
+  TimelineStateLike,
   TimelineStorageLike,
+  TimelineTaskTree,
   TimelineTreeRef,
 } from './types.js'
 
@@ -147,7 +153,70 @@ function isActiveWorkError(error: unknown): boolean {
 
 type BatchTreeOutcome =
   | { kind: 'removed' | 'keptActive'; tree: TimelineTreeRef }
+  | { kind: 'protected'; tree: TimelineTreeRef; reason: CleanupProtectionReason }
   | { kind: 'unknown' }
+
+type TreeRemovalDecision =
+  | { kind: 'remove' }
+  | { kind: 'keepActive' }
+  | { kind: 'protect'; reason: CleanupProtectionReason }
+
+interface TreeBatchResult {
+  removed: TimelineTreeRef[]
+  keptActive: TimelineTreeRef[]
+  protected: ProtectedTree[]
+  unknown: string[]
+}
+
+/**
+ * Apply one batch against the official append queue. Each decision is made from the
+ * latest state inside that queue, so concurrent edits cannot bypass its checks.
+ */
+async function appendTreeRemovals(
+  storage: TimelineStorageLike,
+  agent: AgentLike,
+  treeIds: readonly string[],
+  checkAborted: (() => void) | undefined,
+  decide: (tree: TimelineTaskTree, current: TimelineStateLike) => TreeRemovalDecision,
+): Promise<TreeBatchResult> {
+  const session = agent.session
+  const removed: TimelineTreeRef[] = []
+  const keptActive: TimelineTreeRef[] = []
+  const protectedTrees: ProtectedTree[] = []
+  const unknown: string[] = []
+  for (const id of treeIds) {
+    checkAborted?.()
+    let outcome: BatchTreeOutcome | undefined
+    await storage.append(session, 'plugin:timeline/remove', (current) => {
+      checkAborted?.()
+      const tree = current.view.trees.find(item => item.id === id)
+      if (tree === undefined) {
+        outcome = { kind: 'unknown' }
+        return undefined
+      }
+      const item = { id: tree.id, title: tree.title }
+      const decision = decide(tree, current)
+      if (decision.kind === 'keepActive') {
+        outcome = { kind: 'keptActive', tree: item }
+        return undefined
+      }
+      if (decision.kind === 'protect') {
+        outcome = { kind: 'protected', tree: item, reason: decision.reason }
+        return undefined
+      }
+      outcome = { kind: 'removed', tree: item }
+      return { version: 1, sessionId: session.id, treeId: tree.id }
+    })
+    const result = outcome
+    if (result?.kind === 'removed') removed.push(result.tree)
+    else if (result?.kind === 'keptActive') keptActive.push(result.tree)
+    else if (result?.kind === 'protected')
+      protectedTrees.push({ ...result.tree, reason: result.reason })
+    else unknown.push(id)
+  }
+  checkAborted?.()
+  return { removed, keptActive, protected: protectedTrees, unknown }
+}
 
 /**
  * Apply one batch against the official append queue. While busy, the decision to keep the
@@ -167,37 +236,19 @@ async function removeTreesInSession(
     throw new Error('Timeline requires durable session persistence')
   checkAborted?.()
   const draft = !storage.stateOf(session).hasTurn
-  const removed: TimelineTreeRef[] = []
-  const keptActive: TimelineTreeRef[] = []
-  const unknown: string[] = []
-  for (const id of treeIds) {
-    checkAborted?.()
-    const outcomes: BatchTreeOutcome[] = []
-    await storage.append(session, 'plugin:timeline/remove', (current) => {
-      checkAborted?.()
-      const tree = current.view.trees.find(item => item.id === id)
-      if (tree === undefined) {
-        outcomes.push({ kind: 'unknown' })
-        return undefined
-      }
-      const item = { id: tree.id, title: tree.title }
-      if (busy && current.view.activeTreeId === tree.id) {
-        outcomes.push({ kind: 'keptActive', tree: item })
-        return undefined
-      }
-      outcomes.push({ kind: 'removed', tree: item })
-      return { version: 1, sessionId: session.id, treeId: tree.id }
-    })
-    const outcome = outcomes[0]
-    if (outcome?.kind === 'removed') removed.push(outcome.tree)
-    else if (outcome?.kind === 'keptActive') keptActive.push(outcome.tree)
-    else unknown.push(id)
-  }
-  checkAborted?.()
+  const batch = await appendTreeRemovals(
+    storage,
+    agent,
+    treeIds,
+    checkAborted,
+    (tree, current) => busy && current.view.activeTreeId === tree.id
+      ? { kind: 'keepActive' }
+      : { kind: 'remove' },
+  )
   let notified = false
-  if (!draft && removed.length > 0) {
+  if (!draft && batch.removed.length > 0) {
     try {
-      agent.inject(batchRemovalNotice(removed))
+      agent.inject(batchRemovalNotice(batch.removed))
       if (!(await ctx.sessions.flush(session)))
         throw new Error('Timeline requires durable session persistence')
       notified = true
@@ -205,7 +256,14 @@ async function removeTreesInSession(
       ctx.logger?.warn('Timeline trees removed, but queuing their context notice failed', error)
     }
   }
-  return { removed, keptActive, unknown, notified, draft, busy }
+  return {
+    removed: batch.removed,
+    keptActive: batch.keptActive,
+    unknown: batch.unknown,
+    notified,
+    draft,
+    busy,
+  }
 }
 
 /**
@@ -245,6 +303,46 @@ export async function removeTreesSilently(
   } catch (error: unknown) {
     if (enteredMaintenance || !isActiveWorkError(error)) throw error
     return runBusy()
+  }
+}
+
+/**
+ * Remove only completed historical trees for an agent-initiated maintenance call.
+ * Eligibility and current-tree protection are checked again inside the official append
+ * queue. The current tree is always protected, including when the agent is idle. The tool
+ * call's own result reports the removal, so no additional context notice is queued.
+ * @param ctx - plugin host context.
+ * @param storage - official timeline storage instance.
+ * @param agent - invoking session's agent.
+ * @param treeIds - optional selected targets; omitted means every tree in this session.
+ * @param signal - optional cancellation signal for the tool call.
+ * @returns removed trees, protected trees with reasons, and unknown IDs.
+ */
+export async function removeCompletedTrees(
+  ctx: HostContext,
+  storage: TimelineStorageLike,
+  agent: AgentLike,
+  treeIds?: readonly string[],
+  signal?: AbortSignal,
+): Promise<CompletedTreeCleanupResult> {
+  const session = agent.session
+  if (!(await ctx.sessions.flush(session)))
+    throw new Error('Timeline requires durable session persistence')
+  const checkAborted = () => {
+    signal?.throwIfAborted()
+  }
+  checkAborted()
+  const candidates = treeIds === undefined
+    ? [...new Set(storage.stateOf(session).view.trees.map(tree => tree.id))]
+    : [...new Set(treeIds)]
+  const result = await appendTreeRemovals(storage, agent, candidates, checkAborted, (tree, current) => {
+    const reason = cleanupProtectionReason(tree, current.view.activeTreeId)
+    return reason === undefined ? { kind: 'remove' } : { kind: 'protect', reason }
+  })
+  return {
+    removed: result.removed,
+    protected: result.protected,
+    unknown: result.unknown,
   }
 }
 

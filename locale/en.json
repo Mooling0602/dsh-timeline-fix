@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Timeline Fix",
-    "description": "Adds a Task tree manager page to the right sidebar's Start page for batch-managing only the current session's task trees, and makes deletion non-waking: each removal keeps the official record and queues one notice for the next message or tool call. While the agent is busy, selected old trees are removed and the active tree is kept. Also adds /timeline-fix list and /timeline-fix delete <tree-id>... for batch cleanup without a model turn. Requires the official Timeline plugin; disable this bundle to restore the original follow-up behavior. Todo behavior is unchanged.",
+    "description": "Adds a Task tree manager page to the right sidebar's Start page for batch-managing only the current session's task trees, and makes deletion non-waking: each removal keeps the official record and queues one notice for the next message or tool call. While the agent is busy, selected old trees are removed and the active tree is kept. Also adds /timeline-fix list and /timeline-fix delete <tree-id>... for batch cleanup without a model turn. Registers the timeline_remove_completed model tool so the agent can delete only 100% completed historical trees while current and incomplete trees stay protected. Requires the official Timeline plugin; disable this bundle to restore the original follow-up behavior. Todo behavior is unchanged.",
     "detail": "docs/DETAIL.md"
   }
 }

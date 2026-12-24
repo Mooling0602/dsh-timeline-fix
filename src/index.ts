@@ -1,3 +1,4 @@
+import { installCompletedTreeCleanupTool } from './cleanup.js'
 import { installCommand } from './command.js'
 import { installQuietRemoval } from './removal.js'
 import { installTreeManagerRpc } from './rpc.js'
@@ -7,7 +8,7 @@ import type { HostContext } from './types.js'
 export const name = 'timeline-fix'
 
 /** Official Timeline must be mounted before this fix can wrap its storage service. */
-export const inject = ['timeline', 'agents', 'sessions']
+export const inject = ['timeline', 'agents', 'sessions', 'tools']
 
 /**
  * Make task-tree removal quiet: keep the official record and UI contract, but queue its
@@ -18,4 +19,5 @@ export function apply(ctx: HostContext): void {
   ctx.effect(() => installQuietRemoval(ctx), 'timeline-fix: quiet tree removal')
   installCommand(ctx, ctx.timeline)
   installTreeManagerRpc(ctx, ctx.timeline)
+  installCompletedTreeCleanupTool(ctx, ctx.timeline)
 }

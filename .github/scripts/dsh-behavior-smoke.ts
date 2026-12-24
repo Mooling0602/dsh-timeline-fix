@@ -67,6 +67,14 @@ interface TimelineService {
   stateOf(session: Session): TimelineState
 }
 
+interface CleanupTool {
+  execute(args: unknown, exec: { agent: AgentLike; signal: AbortSignal }): Promise<unknown>
+}
+
+interface ToolRegistry {
+  get(name: string, scope?: AgentLike): CleanupTool | undefined
+}
+
 interface CommandExecution {
   readonly result: {
     readonly kind: 'success' | 'error'
@@ -403,12 +411,13 @@ async function importTree(
   ctx: BehaviorContext,
   scenario: Scenario,
   title: string,
+  taskStatus: 'pending' | 'done' = 'pending',
 ): Promise<TimelineTree> {
   const checkpoint = {
     format: 'dsh-timeline-tree',
     version: 1,
     title,
-    tasks: [{ id: 'smoke-task', title: `Task in ${title}`, status: 'pending' }],
+    tasks: [{ id: 'smoke-task', title: `Task in ${title}`, status: taskStatus }],
   }
   const result = await ctx.get<TimelineService>('timeline').edit({
     action: 'import',
@@ -423,6 +432,35 @@ async function importTree(
   const tree = timelineState(ctx, scenario.agent.session).view.trees.find(item => item.id === result.tree)
   assert.ok(tree, 'Timeline import must publish a real tree in session state.')
   return tree
+}
+
+async function runCleanupTool(
+  ctx: BehaviorContext,
+  scenario: Scenario,
+  args: unknown = {},
+): Promise<{
+  removed: Array<{ id: string; title: string }>
+  protected: Array<{ id: string; title: string; reason: string }>
+  unknown: string[]
+}> {
+  const tools = ctx.get<ToolRegistry | undefined>('tools')
+  assert.ok(tools, 'The smoke profile must provide the real tool registry.')
+  const tool = tools.get('timeline_remove_completed', scenario.agent)
+  assert.ok(tool, 'The linked plugin must register timeline_remove_completed.')
+  const value = await withTimeout(
+    tool.execute(args, { agent: scenario.agent, signal: new AbortController().signal }),
+    `executing timeline_remove_completed for ${scenario.name}`,
+  )
+  assert.ok(isRecord(value) && typeof value.content === 'string',
+    'The cleanup tool must return canonical text content.')
+  const result: unknown = JSON.parse(value.content)
+  assert.ok(isRecord(result) && Array.isArray(result.removed) && Array.isArray(result.protected)
+    && Array.isArray(result.unknown), 'The cleanup tool must report removed, protected, and unknown trees.')
+  return result as {
+    removed: Array<{ id: string; title: string }>
+    protected: Array<{ id: string; title: string; reason: string }>
+    unknown: string[]
+  }
 }
 
 async function deleteCommand(
@@ -518,6 +556,36 @@ async function verifyBusyDelete(ctx: BehaviorContext, fake: LocalLlm, scenario: 
   )
 }
 
+async function verifyAgentCleanup(ctx: BehaviorContext, fake: LocalLlm, scenario: Scenario): Promise<void> {
+  const completed = await importTree(ctx, scenario, 'Cleanup completed old tree', 'done')
+  const incomplete = await importTree(ctx, scenario, 'Cleanup incomplete old tree')
+  const current = await importTree(ctx, scenario, 'Cleanup current completed tree', 'done')
+  assert.equal(timelineState(ctx, scenario.agent.session).view.activeTreeId, current.id)
+  assert.deepEqual(
+    timelineState(ctx, scenario.agent.session).view.trees.map(tree => tree.id),
+    [completed.id, incomplete.id, current.id],
+  )
+
+  const callsBefore = fake.calls.length
+  const result = await runCleanupTool(ctx, scenario)
+  assert.deepEqual(result.removed, [{ id: completed.id, title: completed.title }])
+  assert.deepEqual(result.protected, [
+    { id: incomplete.id, title: incomplete.title, reason: 'incomplete' },
+    { id: current.id, title: current.title, reason: 'current' },
+  ])
+  assert.deepEqual(result.unknown, [])
+  const state = timelineState(ctx, scenario.agent.session)
+  assert.deepEqual(state.view.trees.map(tree => tree.id), [incomplete.id, current.id])
+  assert.equal(state.view.activeTreeId, current.id)
+  assert.equal(pluginNotices(scenario.agent).length, 0, 'Agent cleanup must not queue an extra context notice.')
+  assert.equal(fake.calls.length, callsBefore, 'Agent cleanup must not request another model call.')
+  const events = await persistedEvents(ctx, scenario.agent.session.id)
+  assert.ok(
+    events.some(event => eventContains(event, ['plugin:timeline/remove', JSON.stringify(completed.id)])),
+    'Agent cleanup must persist the official removal record.',
+  )
+}
+
 /**
  * Exercise the linked plugin against real DSH agents and services in a disposable profile.
  * The supplied agent options point every scenario at a generated, blocked local provider.
@@ -547,6 +615,10 @@ export async function verifyDshBehavior(context: BehaviorContext, workspace: str
     const busy = await createWarmAgent(ctx, fake, provider, model, workspace, 'busy')
     scenarios.push(busy)
     await verifyBusyDelete(ctx, fake, busy)
+
+    const cleanup = await createWarmAgent(ctx, fake, provider, model, workspace, 'cleanup')
+    scenarios.push(cleanup)
+    await verifyAgentCleanup(ctx, fake, cleanup)
     completed = true
   } finally {
     fake.releaseHold()

@@ -1,4 +1,4 @@
-import type { AgentLike, BatchRemovalResult, ContextNotice, HostContext, RemoveRequest, RemoveResult, TimelineStorageLike, TimelineTreeRef } from './types.js';
+import type { AgentLike, BatchRemovalResult, CompletedTreeCleanupResult, ContextNotice, HostContext, RemoveRequest, RemoveResult, TimelineStorageLike, TimelineTreeRef } from './types.js';
 /**
  * Recognize a structurally valid official remove edit. Malformed edits are left to the
  * official handler so its validation and errors stay authoritative.
@@ -50,6 +50,19 @@ export declare function removeTreeSilently(ctx: HostContext, storage: TimelineSt
  * @returns removed, retained-active, and unknown IDs plus notice and busy state.
  */
 export declare function removeTreesSilently(ctx: HostContext, storage: TimelineStorageLike, agent: AgentLike, treeIds: readonly string[], signal?: AbortSignal): Promise<BatchRemovalResult>;
+/**
+ * Remove only completed historical trees for an agent-initiated maintenance call.
+ * Eligibility and current-tree protection are checked again inside the official append
+ * queue. The current tree is always protected, including when the agent is idle. The tool
+ * call's own result reports the removal, so no additional context notice is queued.
+ * @param ctx - plugin host context.
+ * @param storage - official timeline storage instance.
+ * @param agent - invoking session's agent.
+ * @param treeIds - optional selected targets; omitted means every tree in this session.
+ * @param signal - optional cancellation signal for the tool call.
+ * @returns removed trees, protected trees with reasons, and unknown IDs.
+ */
+export declare function removeCompletedTrees(ctx: HostContext, storage: TimelineStorageLike, agent: AgentLike, treeIds?: readonly string[], signal?: AbortSignal): Promise<CompletedTreeCleanupResult>;
 /**
  * Wrap the official storage's `edit` method in place. Only valid `remove` edits take the
  * quiet path; every other edit and invalid payload delegates to the original method.
