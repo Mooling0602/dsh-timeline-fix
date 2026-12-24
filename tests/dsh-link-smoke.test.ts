@@ -39,6 +39,7 @@ test('smoke boots the web profile without opening a browser and verifies the lin
           get(key) {
             if (key === 'profileContext') return { dir: ${JSON.stringify(profile)} };
             if (key === 'timeline') return { edit() {}, append() {}, stateOf() {} };
+            if (key === 'llm') return undefined;
             throw new Error('Unexpected context key: ' + key);
           },
           registry: {
@@ -58,7 +59,11 @@ test('smoke boots the web profile without opening a browser and verifies the lin
     `)
 
     const env = { ...process.env, DSH_HOME: join(root, 'dsh-home'), [markerName]: 'smoke-marker' }
-    const result = spawnSync(process.execPath, [script, 'verify', profileBoot, workspace], { encoding: 'utf8', env })
+    const result = spawnSync(
+      process.execPath,
+      [script, 'verify', profileBoot, workspace, '--activation-only'],
+      { encoding: 'utf8', env },
+    )
     assert.equal(result.status, 0, `script failed: ${result.error ?? ''}\n${result.stdout}\n${result.stderr}`)
     assert.deepEqual(JSON.parse(await readFile(events, 'utf8')), {
       profile: 'ci-smoke',
@@ -67,12 +72,20 @@ test('smoke boots the web profile without opening a browser and verifies the lin
       exitCode: 0,
     })
 
-    const failed = spawnSync(process.execPath, [script, 'verify', profileBoot, workspace], {
+    const failed = spawnSync(process.execPath, [script, 'verify', profileBoot, workspace, '--activation-only'], {
       encoding: 'utf8',
       env: { ...env, PLUGIN_STATE: '0' },
     })
     assert.notEqual(failed.status, 0)
     assert.match(failed.stderr, /must activate with Timeline/)
+    assert.equal(JSON.parse(await readFile(events, 'utf8')).exitCode, 1)
+
+    const behavior = spawnSync(process.execPath, [script, 'verify', profileBoot, workspace], {
+      encoding: 'utf8',
+      env,
+    })
+    assert.notEqual(behavior.status, 0, 'Default verification must enter behavior mode after plugin activation')
+    assert.match(behavior.stderr, /real LLM registry/)
     assert.equal(JSON.parse(await readFile(events, 'utf8')).exitCode, 1)
   } finally {
     await rm(root, { recursive: true, force: true })

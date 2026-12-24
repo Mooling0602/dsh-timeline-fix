@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { realpathSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { createLaunchEnvironmentSnapshot, type LaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environment'
+import type { BehaviorContext } from './dsh-behavior-smoke.js'
 
-const [mode, entry, workspace = process.cwd()] = process.argv.slice(2)
+const [mode, entry, workspace = process.cwd(), activationFlag] = process.argv.slice(2)
 assert.ok(mode === 'prepare' || mode === 'verify', 'Expected prepare or verify mode.')
 assert.ok(entry, 'Expected the installed DSH profile boot module path.')
+assert.ok(activationFlag === undefined || activationFlag === '--activation-only', 'Expected no option or --activation-only.')
 assert.ok(process.env.DSH_HOME, 'Expected an isolated DSH_HOME.')
 
 interface PluginFiber {
@@ -33,9 +35,13 @@ interface ProfileBoot {
     patchFiles: string[]
     args: string[]
   }): Promise<{
-    ctx: SmokeContext
+    ctx: SmokeContext & BehaviorContext
     shutdown: { shutdown(exitCode: number): Promise<void> }
   }>
+}
+
+interface BehaviorModule {
+  verifyDshBehavior(context: BehaviorContext, workspace: string): Promise<void>
 }
 
 const { initializeProfileFromDefault, runProfile } = await import(pathToFileURL(entry).href) as ProfileBoot
@@ -72,6 +78,12 @@ if (mode === 'prepare') {
       0,
       `The linked timeline-fix Host plugin must activate with Timeline; observed: ${inactive.map(fiber => String(fiber.error ?? fiber.state)).join(', ')}`,
     )
+    if (activationFlag !== '--activation-only') {
+      // The runner executes TypeScript with Node's built-in stripping, so keep this as a
+      // runtime URL: NodeNext rejects a statically typed .ts import without a compiler option.
+      const behaviorModule = await import(new URL('./dsh-behavior-smoke.ts', import.meta.url).href) as BehaviorModule
+      await behaviorModule.verifyDshBehavior(ctx, workspace)
+    }
     exitCode = 0
   } finally {
     await shutdown.shutdown(exitCode)

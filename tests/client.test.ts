@@ -352,11 +352,47 @@ test('dock wrapper waits for official Timeline and its button opens the manager 
   assert.equal(injected.originalValue, true)
   assert.equal(injected.sessionId, 'session-9')
   assert.equal(typeof injected.openManager, 'function')
-  injected.openManager()
+  const noTree = wrapped.component({ ...injected, useProjection: () => ({ trees: [], activeTreeId: null }) })
+  assert.equal(noTree, null)
+  const row = wrapped.component({
+    ...injected,
+    useProjection: (key: string) => {
+      assert.equal(key, 'timeline')
+      return { trees: [{ id: 'tree-9' }], activeTreeId: 'tree-9' }
+    },
+  }) as MockElement
+  assert.equal(row.props['data-timeline-fix-dockrow'], '')
+  assert.equal(row.children[1].type, original.component)
+  assert.equal(row.children[2].type, 'button')
+  assert.equal(row.children[2].props['aria-label'], '管理任务树')
+  assert.equal(row.children[2].props.title, '打开任务树管理页')
+  assert.equal(row.children[2].props.onClick, injected.openManager)
+  ;(row.children[2].props.onClick as () => void)()
   assert.deepEqual(h.opened, [{ sessionId: 'session-9', kind: 'timeline-fix-task-trees' }])
 
   dockSubscriber.callback()
   assert.equal(h.registrations.filter(entry => entry.registration.name === 'conversation.input.dock').length, 1)
+})
+
+test('dock waits for the official priority-zero entry and stops waiting when disposed', () => {
+  const h = createClient()
+  const subscriber = h.subscribers.find(entry => entry.name === 'conversation.input.dock')
+  assert.ok(subscriber)
+  h.slotEntries['conversation.input.dock'].push({
+    options: { id: 'timeline', priority: -1 },
+    component: function OtherTimelineDock() {},
+  })
+  subscriber.callback()
+  assert.equal(h.registrations.some(entry => entry.registration.name === 'conversation.input.dock'), false)
+
+  for (const dispose of h.disposed.splice(0).reverse()) dispose()
+  assert.equal(h.subscribers.length, 0)
+  h.slotEntries['conversation.input.dock'].push({
+    options: { id: 'timeline', priority: 0 },
+    component: function OriginalTaskDock() {},
+  })
+  subscriber.callback()
+  assert.equal(h.registrations.some(entry => entry.registration.name === 'conversation.input.dock'), false)
 })
 
 test('disposing the client removes tab, pane, dock, and locale registrations', () => {
